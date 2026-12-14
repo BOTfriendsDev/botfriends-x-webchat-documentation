@@ -103,6 +103,56 @@ All available settings are listed in the
 automatically. If you start the widget yourself ([Step 4](#step-4-initialize-the-widget-yourself)),
 pass the same object to `init(...)` instead.
 
+### Language selection
+
+The widget uses the browser's preferred languages, not the language
+of the website. It chooses the widget interface language and the conversation
+language separately:
+
+- **Widget interface:** The browser's preferred languages are checked in order.
+  The first one supported by the widget is used for its texts. If none matches,
+  the widget falls back to `localization.defaultLanguage`. (The widget supports all
+  languages enabled in the widget configuration.)
+- **Conversation:** The same browser languages are checked against the
+  languages supported by the project (`localization.projectLanguages`). If
+  none matches, `localization.defaultLanguage` is used.
+
+Language variants can match their base language; for example, `de-AT` can match `de`. If the browser provides several preferred languages, they are considered in order.
+
+The conversation can use a language supported by the bot even when the widget interface has no translation for it.
+
+For example, assuming English (`en`) is the configured default and no language
+has been set explicitly:
+
+| Bot languages    | Widget languages | Browser languages, in order | Conversation language | Widget language |
+| ---------------- | ---------------- | --------------------------- | --------------------- | --------------- |
+| `de`, `en`       | `de`, `en`       | `de`                        | `de`                  | `de`            |
+| `de`, `en`       | `de`, `en`       | `fr`                        | `en`                  | `en`            |
+| `de`, `fr`, `en` | `fr`, `en`       | `de`, `en`                  | `de`                  | `en`            |
+
+In the second example, neither supports French, so both use the default. In the
+third, the bot supports the browser's first choice, German, while the widget
+uses the second choice, English.
+
+Note:
+The current widget interface language and conversation language cannot be set through the `localization` options. They can be set using setter methods after initialization.
+
+```html
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    const widget = window.BotfriendsWidgetApi.init('YOUR_WEBCHAT_ID', {})
+
+    // Set the widget interface language
+    widget.setWidgetLanguage('en')
+
+    // Set the conversation language
+    widget.setConversationLanguage('en')
+  })
+</script>
+```
+
+This is particularly useful for multilingual websites that want to synchronize the widget or conversation language with their own language selection.
+
 ## Step 3: Control the widget from your page
 
 Once the widget has started, `window.BotfriendsWidget` gives you access to it.
@@ -158,6 +208,38 @@ const unsubscribe = window.BotfriendsWidget.on('message:received', event => {
 // Later, when you no longer need the listener:
 unsubscribe()
 ```
+
+### Read the webchat conversation ID
+
+For each newly established conversation, `conversation:new` includes its webchat
+conversation ID:
+
+```js
+window.BotfriendsWidget.on('conversation:new', event => {
+  console.log('New webchat conversation:', event.detail.conversationId)
+})
+```
+
+Read the current authorized ID synchronously from the running widget:
+
+```js
+const conversationId = window.BotfriendsWidget.getConversationId()
+if (conversationId !== undefined) {
+  console.log('Current webchat conversation:', conversationId)
+}
+```
+
+The getter returns `undefined` until this widget instance successfully
+authorizes, including while it has only a stored resume token, and in Demo mode.
+A successful resume makes the ID available without a `conversation:new` event.
+Offline or disconnected states and failed refreshes retain the last successfully
+authorized ID. Termination and session clearing reset it immediately, though an
+authorization already in flight may later repopulate it. Destroyed or replaced
+handles return `undefined`. This ID is informational, not an authorization
+credential.
+
+To use this ID in a Botfriends Dialog, see
+[Webchat conversation ID in a Dialog](#webchat-conversation-id-in-a-dialog).
 
 All methods and events are listed in the [JavaScript API reference](#javascript-api).
 
@@ -359,6 +441,17 @@ You can read these values in your agent via system collected data:
 - Metadata: `{channelInformation.channelProperties.additionalInformation.metadata.<key>}`
 - Signed metadata: `{channelInformation.channelProperties.additionalInformation.verifiedMetadata.<key>}`
 
+### Webchat conversation ID in a Dialog
+
+In a Botfriends Dialog, use `{userId}` to access the [webchat conversation ID](#read-the-webchat-conversation-id).
+`{conversationId}` is a different value: it identifies the Dialogs session, not
+the webchat conversation.
+
+Collected-data values take precedence over system values when placeholders are
+replaced. If a Dialog has collected data named `userId`, that value takes
+precedence over the webchat ID; avoid using that name when you need `{userId}` to
+refer to the webchat conversation.
+
 ## Step 7: Intercept messages with hooks
 
 Hooks let you run your own code before a message is shown or sent. Register them
@@ -473,36 +566,35 @@ argument of `init(...)`, and in `updateConfig(...)`. All of them are optional.
 Nested settings are merged individually, so changing one field keeps its sibling
 fields.
 
-| Field                                                                            | Supported values                                                                  |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `name`, `description`                                                            | Configuration name and description strings.                                       |
-| `lastUpdated`                                                                    | Configuration update timestamp as a non-negative integer.                         |
-| `appearance.useAvatar`, `appearance.avatarUrl`                                   | Whether to show an avatar and its image URL.                                      |
-| `appearance.useInfoBanner`                                                       | Whether to show the information banner.                                           |
-| `appearance.brandColor`                                                          | Main brand color as a 3- or 6-digit hex color, for example `#2457a6`.             |
-| `appearance.agentMessageColor`, `appearance.userMessageColor`                    | Agent and user message colors as 3- or 6-digit hex colors.                        |
-| `launcher.useIcon`, `launcher.iconUrl`                                           | Whether to use a custom launcher icon and its URL.                                |
-| `launcher.size`                                                                  | `small`, `medium`, `large`, or a number (custom size in pixels).                  |
-| `launcher.color`                                                                 | Launcher color.                                                                   |
-| `conversation.fileUpload`                                                        | Enable or disable file upload.                                                    |
-| `conversation.languageSelection`                                                 | Enable or disable conversation language selection.                                |
-| `conversation.restartConversation`                                               | Enable or disable restarting a conversation.                                      |
-| `conversation.downloadConversation`                                              | Enable or disable conversation download.                                          |
-| `system.position`                                                                | Floating widget position: `bottom-right` or `bottom-left`.                        |
-| `system.autoMount`, `system.autoOpen`                                            | Whether the widget appears and opens automatically after configuration loads.     |
-| `system.autoWelcome`                                                             | Whether the widget sends its configured welcome event when a conversation starts. |
-| `system.isActive`                                                                | Whether the widget is available to visitors.                                      |
-| `system.disableInteraction`                                                      | Show a non-interactive preview ([Demo mode](#demo-mode)).                         |
-| `system.forcePrivacyConsent`                                                     | Require the privacy-consent screen.                                               |
-| `privacy.showPrivacyPolicy`                                                      | Show the project's privacy-consent flow when configured.                          |
-| `showPoweredByBotfriends`                                                        | Show or hide the Botfriends attribution.                                          |
-| `localization.defaultLanguage`                                                   | Default widget and conversation language.                                         |
-| `localization.projectLanguages`                                                  | Languages enabled for the project.                                                |
-| `localization.widgetLanguages`                                                   | Languages available in the widget.                                                |
-| `localization.currentWidgetLanguage`, `localization.currentConversationLanguage` | Runtime language selections.                                                      |
-| `localization.translations`                                                      | Per-language text overrides (see below).                                          |
-| `integration.metadata`, `integration.metadataJWT`                                | User data for the bot ([Step 6](#step-6-pass-user-data-to-the-bot)).              |
-| `integration.hooks`                                                              | Message hooks ([Step 7](#step-7-intercept-messages-with-hooks)).                  |
+| Field                                                         | Supported values                                                                                                                    |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `name`, `description`                                         | Configuration name and description strings.                                                                                         |
+| `lastUpdated`                                                 | Configuration update timestamp as a non-negative integer.                                                                           |
+| `appearance.useAvatar`, `appearance.avatarUrl`                | Whether to show an avatar and its image URL.                                                                                        |
+| `appearance.useInfoBanner`                                    | Whether to show the information banner.                                                                                             |
+| `appearance.brandColor`                                       | Main brand color as a 3- or 6-digit hex color, for example `#2457a6`.                                                               |
+| `appearance.agentMessageColor`, `appearance.userMessageColor` | Agent and user message colors as 3- or 6-digit hex colors.                                                                          |
+| `launcher.useIcon`, `launcher.iconUrl`                        | Whether to use a custom launcher icon and its URL.                                                                                  |
+| `launcher.size`                                               | `small`, `medium`, `large`, or a number (custom size in pixels).                                                                    |
+| `launcher.color`                                              | Launcher color.                                                                                                                     |
+| `conversation.fileUpload`                                     | Enable or disable file upload.                                                                                                      |
+| `conversation.languageSelection`                              | Enable or disable conversation language selection.                                                                                  |
+| `conversation.restartConversation`                            | Enable or disable restarting a conversation.                                                                                        |
+| `conversation.downloadConversation`                           | Enable or disable conversation download.                                                                                            |
+| `system.position`                                             | Floating widget position: `bottom-right` or `bottom-left`.                                                                          |
+| `system.autoMount`, `system.autoOpen`                         | Whether the widget appears and opens automatically after configuration loads.                                                       |
+| `system.autoWelcome`                                          | Whether the widget sends its configured welcome event when a conversation starts.                                                   |
+| `system.isActive`                                             | Whether the widget is available to visitors.                                                                                        |
+| `system.disableInteraction`                                   | Show a non-interactive preview ([Demo mode](#demo-mode)).                                                                           |
+| `system.forcePrivacyConsent`                                  | Require the privacy-consent screen.                                                                                                 |
+| `privacy.showPrivacyPolicy`                                   | Show the project's privacy-consent flow when configured.                                                                            |
+| `showPoweredByBotfriends`                                     | Show or hide the Botfriends attribution.                                                                                            |
+| `localization.defaultLanguage`                                | Default widget and conversation language.                                                                                           |
+| `localization.projectLanguages`                               | Languages available for the bot conversation and language menu. Changing the languages here does not teach the bot these languages. |
+| `localization.widgetLanguages`                                | Languages considered for the widget interface. It applies to widget texts, not to the bot's replies                                 |
+| `localization.translations`                                   | Per-language text overrides (see below).                                                                                            |
+| `integration.metadata`, `integration.metadataJWT`             | User data for the bot ([Step 6](#step-6-pass-user-data-to-the-bot)).                                                                |
+| `integration.hooks`                                           | Message hooks ([Step 7](#step-7-intercept-messages-with-hooks)).                                                                    |
 
 A more complete example:
 
@@ -590,8 +682,9 @@ return value of `init(...)`.
 | `updateConfig(options)`           | Changes settings of the running widget ([options](#configuration-options)).      |
 | `setWidgetLanguage(languageCode)` | Changes the language of the widget's texts.                                      |
 | `getWidgetLanguage()`             | Returns the current language of the widget's texts.                              |
-| `setConversationLanguage(code)`   | Changes the language of the conversation.                                        |
+| `setConversationLanguage(code)`   | Changes the conversation language; can be called before starting a new chat.     |
 | `getConversationLanguage()`       | Returns the current conversation language.                                       |
+| `getConversationId()`             | Returns the current authorized webchat conversation ID, or `undefined`.          |
 | `on(eventName, listener)`         | Subscribes to an [event](#events). Returns a function that removes the listener. |
 | `destroy()`                       | Removes this widget from the page.                                               |
 | `addMessages(messages)`           | Adds preview messages. [Demo mode](#demo-mode) only.                             |
@@ -611,15 +704,21 @@ removed widget and its methods have no effect. Start a new widget with
 Subscribe with `window.BotfriendsWidget.on(eventName, listener)`. The listener
 receives an event whose `detail` contains the data:
 
-| Event                         | `event.detail`                                      |
-| ----------------------------- | --------------------------------------------------- |
-| `connection:error`            | `null`                                              |
-| `message:sent`                | The submitted chat message.                         |
-| `message:received`            | The received chat message.                          |
-| `message:typing`              | Typing state information.                           |
-| `conversation:new`            | `null` when a new conversation starts.              |
-| `conversation:terminated`     | The message that could not be delivered, or `null`. |
-| `conversation:changeLanguage` | An object containing `languageCode`.                |
+| Event                         | `event.detail`                                                       |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `widget:opened`               | `null`                                                               |
+| `widget:closed`               | `null`                                                               |
+| `connection:online`           | `null`                                                               |
+| `connection:error`            | `null`                                                               |
+| `message:sent`                | The submitted chat message.                                          |
+| `message:received`            | The received chat message.                                           |
+| `message:typing`              | Typing state information.                                            |
+| `conversation:new`            | `{ conversationId: string }` for the newly established conversation. |
+| `conversation:terminated`     | The message that could not be delivered, or `null`.                  |
+| `conversation:changeLanguage` | An object containing `languageCode`.                                 |
+
+`connection:online` reports a successful connection to the chat gateway, not
+the browser's network status.
 
 ## Privacy, consent, and data storage
 
