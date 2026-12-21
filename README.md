@@ -31,6 +31,7 @@ into the page where the chat should appear:
   src="https://webchat.botfriendsx.com/scripts/v1/widget.js"
   data-webchat-id="YOUR_WEBCHAT_ID"
   data-auto-init="true"
+  nonce="{{OPTIONAL_CSP_NONCE}}"
 ></script>
 ```
 
@@ -44,8 +45,12 @@ What the snippet does:
 - `data-webchat-id` identifies your Botfriends X webchat.
 - `data-auto-init="true"` starts the widget automatically.
 - `defer` loads the script without blocking your page.
+- `nonce` (optional) provides the per-response nonce for nonce-based CSPs; the
+  widget also applies it to the style and script elements it injects. See
+  [Use a nonce with a strict CSP](#use-a-nonce-with-a-strict-csp).
 
-Add the snippet only once per page.
+Add the snippet only once per page. If you deploy the widget through
+[Google Tag Manager](#google-tag-manager), use that setup instead of this snippet.
 
 ### The three global objects
 
@@ -279,6 +284,55 @@ available as `window.BotfriendsWidget`, so all methods from Step 3 work on it.
 
 To remove the widget from the page, call `window.BotfriendsWidgetApi.destroy()`.
 Call `init(...)` again to start a new widget.
+
+### Google Tag Manager
+
+1. In Google Tag Manager, create a **Custom HTML** tag and paste the snippet below.
+2. Replace `YOUR_WEBCHAT_ID` with the ID from your Botfriends X embed snippet.
+3. Choose a trigger for the pages where the widget should appear. If the widget
+   requires consent on your site, configure the tag to fire only after consent.
+4. Use **Preview** to check that the tag fires and the chat launcher appears on
+   the intended pages. Then publish the container.
+
+```html
+<script>
+  ;(function () {
+    var WEBCHAT_ID = 'YOUR_WEBCHAT_ID'
+    var SRC = 'https://webchat.botfriendsx.com/scripts/v1/widget.js'
+    if (window.__bfWidgetLoading) return
+    window.__bfWidgetLoading = true
+
+    function init() {
+      var api = window.BotfriendsWidgetApi
+      if (!api || typeof api.init !== 'function') {
+        console.warn('[BOTfriends] Widget API is not available')
+        return
+      }
+      api.init(WEBCHAT_ID, window.BotfriendsWidgetOptions || {})
+    }
+
+    var script = document.createElement('script')
+    script.src = SRC
+    script.async = true
+    script.onload = function () {
+      if (document.body) {
+        init()
+      } else {
+        document.addEventListener('DOMContentLoaded', init)
+      }
+    }
+    script.onerror = function () {
+      window.__bfWidgetLoading = false
+      console.warn('[BOTfriends] Widget script could not be loaded')
+    }
+    document.head.appendChild(script)
+  })()
+</script>
+```
+
+For custom settings, define `window.BotfriendsWidgetOptions` as shown in
+[Step 2](#step-2-customize-the-widget) before this tag fires. The tag passes
+those settings to `init(...)` after the script loads and the page body is available.
 
 ## Step 5: Embed the chat in a page element
 
@@ -791,7 +845,7 @@ consent setting does not control server-side message retention. Contact your
 Botfriends X administrator to confirm the retention settings for your project
 and follow your organization's process for deletion requests.
 
-## Content security policy and bot-provided URLs
+## Content security policy
 
 The widget runs in the embedding page's document and renders inside a Shadow DOM.
 The Shadow DOM isolates styles, but it is not an iframe, origin boundary, or
@@ -806,6 +860,49 @@ chat messages. Botfriends X provides the relevant hosts for your deployment; you
 do not need to choose them yourself. If something is blocked, your browser's
 console will show a CSP error. If your website does not use a CSP, no CSP changes
 are needed.
+
+### Use a nonce with a strict CSP
+
+If your CSP uses nonces, add the current response's nonce to the widget script
+element. The widget reads it during auto-init and applies it to the style and
+script elements it inserts into its Shadow DOM. The nonce must match the value
+allowed by your site's CSP header; generate a new nonce for each response rather
+than hard-coding or reusing one.
+
+For automatic initialization:
+
+```html
+<script
+  defer
+  nonce="{{CSP_NONCE}}"
+  src="https://webchat.botfriendsx.com/scripts/v1/widget.js"
+  data-webchat-id="YOUR_WEBCHAT_ID"
+  data-auto-init="true"
+></script>
+```
+
+Replace `{{CSP_NONCE}}` with the nonce generated for that response. The embed
+script itself must also be allowed by the page's `script-src` policy.
+
+For manual initialization, pass the same nonce as the third `mountOptions`
+argument to `init(...)`:
+
+```html
+<script defer nonce="{{CSP_NONCE}}" src="https://webchat.botfriendsx.com/scripts/v1/widget.js"></script>
+<script nonce="{{CSP_NONCE}}">
+  window.addEventListener('DOMContentLoaded', () => {
+    const cspNonce = '{{CSP_NONCE}}' // Render this value from the server for each response.
+    window.BotfriendsWidgetApi.init('YOUR_WEBCHAT_ID', {}, { nonce: cspNonce })
+  })
+</script>
+```
+
+The nonce is for the widget's injected `<style>` and `<script>` elements, not
+for every DOM element. It does not authorize inline `style` attributes. Omit
+the nonce option if your page does not use a nonce-based CSP; existing
+integrations continue to work without changes.
+
+## Bot-provided URLs
 
 Bot-provided image messages and card artwork are accepted only when their URLs are
 absolute `http://` or `https://` URLs. The widget checks image URLs again before
