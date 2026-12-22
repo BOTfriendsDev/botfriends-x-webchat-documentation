@@ -17,6 +17,8 @@ This guide starts with the minimal setup and then adds one capability per step:
    signed metadata.
 7. [Intercept messages with hooks](#step-7-intercept-messages-with-hooks) – run
    your own code before messages are shown or sent.
+8. [Handling file uploads](#step-8-handling-file-uploads) – let visitors send files
+   and access their details in the bot.
 
 The [reference](#reference) at the end lists every option, method, and event.
 
@@ -601,6 +603,44 @@ hooks not mentioned in the update stay registered. Unknown hook names and hooks
 without a `handler` function are ignored with a console warning. A changed
 `beforeDisplay` hook affects only messages rendered afterwards.
 
+## Step 8: Handling file uploads
+
+In the Botfriends X webchat configuration, open the **Conversation** tab and
+turn on the **File Upload** toggle. File uploads are disabled by default.
+
+Visitors can send one file per message. The supported file extensions are
+`.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.txt`, `.docx`, `.csv`, and `.xlsx`.
+The widget accepts files up to **20 MB** each.
+
+Selecting a file starts the upload immediately. The backend validates the file
+and scans it for malware. The visitor can send the file message only after the
+upload and checks succeed. If the upload fails, the visitor can retry or remove
+the file. A file message contains only the file link and its details; it cannot
+include additional text.
+
+The message contains a publicly accessible file URL and file details. The URL
+contains a randomly generated, hard-to-guess filename, not the original
+filename. Anyone with the URL can access the file, so treat the URL as sensitive
+and share it only with intended recipients.
+
+### Recognizing a file message in Botfriends X
+
+In a Dialog, the user input for a file message starts with the webchat URL:
+`https://webchat.botfriendsx.com` in production or
+`https://webchat-staging.botfriendsx.com` on staging. A URL prefix alone is not
+proof that a message is a file: a visitor could also type a matching URL.
+
+File messages have type `file`. You can access their details via system
+collected data:
+
+- Type: `{channelInformation.message.type}`
+- File URL: `{channelInformation.message.url}`
+- Original filename: `{channelInformation.message.fileName}`
+- MIME type: `{channelInformation.message.mediaType}`
+- File size in bytes: `{channelInformation.message.fileSize}`
+
+The original filename may be sanitized before it is sent to the bot.
+
 ## Demo mode
 
 Set `system.disableInteraction: true` when starting the widget to show a preview
@@ -631,7 +671,6 @@ fields.
 | `launcher.useIcon`, `launcher.iconUrl`                        | Whether to use a custom launcher icon and its URL.                                                                                  |
 | `launcher.size`                                               | `small`, `medium`, `large`, or a number (custom size in pixels).                                                                    |
 | `launcher.color`                                              | Launcher color.                                                                                                                     |
-| `conversation.fileUpload`                                     | Enable or disable file upload.                                                                                                      |
 | `conversation.languageSelection`                              | Enable or disable conversation language selection.                                                                                  |
 | `conversation.restartConversation`                            | Enable or disable restarting a conversation.                                                                                        |
 | `conversation.downloadConversation`                           | Enable or disable conversation download.                                                                                            |
